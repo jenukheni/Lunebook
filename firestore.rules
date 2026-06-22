@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helper functions ─────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth != null && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // ─── books ────────────────────────────────────────────────────────────
+    match /books/{bookId} {
+      // Anyone (including anonymous) can read PUBLISHED books
+      allow read: if resource.data.published == true || isAdmin();
+
+      // Only admins can create, update, delete
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ─── users ────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      // Users can read/write their own profile; admins can read all
+      allow read: if request.auth.uid == userId || isAdmin();
+      allow create: if request.auth.uid == userId;
+      allow update: if request.auth.uid == userId || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ─── feedback ─────────────────────────────────────────────────────────
+    match /feedback/{feedbackId} {
+      // Signed-in users can submit feedback; admins can read all
+      allow create: if isSignedIn();
+      allow read: if isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
